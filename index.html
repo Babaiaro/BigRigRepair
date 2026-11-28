@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Big Rig Repair</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working heavy-duty shop, gritty but readable, game first
+   IDEA: the shop's service board and bay doors; each bay is a garage slot with a rig in it
+   PICTURE: the bays themselves, drawn rigs sitting on the shop floor
+   COLOUR and TYPE: concrete grey, toolbox red accent, steel blue support; Barlow Condensed like road signage
+   LAYOUT: top status bar, bays as the main grid, lot queue + shop log on the side */
+:root{color-scheme:light dark;
+--bg:light-dark(#d8d5ce,#1a1c1e);--panel:light-dark(#f3f1ec,#24272a);--panel2:light-dark(#e7e3db,#2d3135);
+--line:light-dark(#c3bdb2,#3a3f44);--ink:light-dark(#1d1f21,#ebe8e2);--muted:light-dark(#5f6266,#9ea3a8);
+--red:#c8371e;--red-ink:#fff;--steel:light-dark(#2f5d7c,#7fb0d1);--good:light-dark(#1f7a4d,#5cc28f);--bad:light-dark(#b3261e,#f07a6e);
+--floor:light-dark(#bdb8ae,#2a2d31);--code:light-dark(#20252a,#111315);--codeink:#f2d27a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",sans-serif;margin:0;line-height:1.05}
+header{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:10px max(3vw,14px);background:var(--panel);border-bottom:4px solid var(--red);position:sticky;top:0;z-index:5}
+h1{font-size:28px}h1 span{color:var(--red)}
+.stat{display:flex;flex-direction:column;line-height:1.1}
+.stat small{color:var(--muted);font-size:13px}.stat b{font-size:20px;font-family:"Barlow Condensed";white-space:nowrap}
+.ctrls{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;font:600 15px Barlow,sans-serif;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--red)}button:focus-visible{outline:3px solid var(--steel);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--red);color:var(--red-ink);border-color:var(--red)}
+button.on{border-color:var(--red);color:var(--red)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;padding:16px max(3vw,14px);max-width:1340px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:22px;margin-bottom:8px}
+.bays{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
+.bay{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 0 var(--line)}
+.bay-head{display:flex;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--panel2);font-weight:600}
+.bay-head .who{color:var(--muted);font-weight:500;text-align:right}
+.floor{height:128px;position:relative;display:flex;align-items:flex-end;justify-content:center;background:linear-gradient(180deg,var(--panel2) 0 60%,var(--floor) 60%);border-bottom:6px solid #e0b100}
+.floor::before{content:"";position:absolute;left:0;right:0;top:0;height:14px;background:repeating-linear-gradient(90deg,#8a8f95 0 26px,#767b80 26px 28px)}
+.floor.empty{align-items:center}.floor.empty span{font:700 22px "Barlow Condensed";color:var(--muted);opacity:.6}
+.floor svg{width:min(260px,92%);height:auto;position:relative}
+.lift{animation:bob 1.2s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.lift{animation:none}}
+.body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;flex:1}
+.complaint{background:var(--panel2);border-left:4px solid var(--steel);padding:6px 10px;border-radius:4px;font-style:italic}
+.codes{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--code);color:#cfd4d9;border-radius:6px;padding:8px 10px}
+.codes b{color:var(--codeink);font-weight:600}
+.hint{font-size:15px;padding-left:12px;border-left:2px solid var(--good)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.prog{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden;border:1px solid var(--line)}
+.prog>div{height:100%;background:var(--red);width:0;transition:width .2s linear}
+.busy{color:var(--red);font-weight:600;font-size:15px}
+.side{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.q{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:5px}
+.q:first-of-type{border-top:0;padding-top:0}
+.q .top{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.pat{height:5px;background:var(--panel2);border-radius:3px;overflow:hidden}.pat>div{height:100%;background:var(--good)}
+.log{max-height:300px;overflow:auto;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.log .t{color:var(--muted);font-variant-numeric:tabular-nums;margin-right:6px;white-space:nowrap}
+.g{color:var(--good)}.r{color:var(--bad)}.muted{color:var(--muted)}
+.mbg{position:fixed;inset:0;background:rgba(10,10,12,.62);display:none;align-items:center;justify-content:center;z-index:20;padding:14px}
+.mbg.show{display:flex}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:640px;width:100%;max-height:88vh;overflow:auto;padding:18px}
+.modal h3{font-size:28px;margin-bottom:6px}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.row .grow{flex:1 1 200px}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{font-size:13px;padding:2px 8px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.mfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Big Rig <span>Repair</span></h1>
+  <div class="stat"><small>Cash</small><b id="cash"></b></div>
+  <div class="stat"><small>Reputation</small><b id="rep"></b></div>
+  <div class="stat"><small>Day</small><b id="day"></b></div>
+  <div class="stat"><small>Clock</small><b id="clock"></b></div>
+  <div class="ctrls" id="ctrls"></div>
+</header>
+<main>
+  <section><h2>Service bays</h2><div class="bays" id="bays"></div></section>
+  <aside class="side">
+    <div class="card"><h2>Lot: waiting trucks</h2><div id="queue"></div></div>
+    <div class="card"><h2>Shop log</h2><div class="log" id="log"></div></div>
+  </aside>
+</main>
+<div class="mbg" id="mbg"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
+<script>
+{
+const LABOR=150,MARKUP=1.35,DIAG_FEE=125,RENT=450,OPEN=480,CLOSE=1080,SAVE='bigrig_save_v1';
+const PARTS={
+ dpf:{n:"DPF filter",c:1800},egr:{n:"EGR valve",c:900},wpump:{n:"Water pump",c:450},nox:{n:"Outlet NOx sensor",c:600},
+ def:{n:"DEF fluid (drum)",c:90},vgt:{n:"VGT actuator",c:1200},alt:{n:"Alternator",c:350},ffilt:{n:"Fuel filter set",c:80},
+ lpump:{n:"Fuel lift pump",c:400},opsens:{n:"Oil pressure sensor",c:90},pmkit:{n:"PM kit (oil + filters)",c:220},
+ airline:{n:"Air line + fittings",c:40},chamber:{n:"Brake chamber",c:120},brakekit:{n:"Brake kit (shoes + drums)",c:650}};
+const REPAIRS={
+ regen:{n:"Forced DPF regen",p:null,t:60},dpf:{n:"Replace DPF filter",p:"dpf",t:180},egr:{n:"Replace EGR valve",p:"egr",t:150},
+ wpump:{n:"Replace water pump",p:"wpump",t:120},nox:{n:"Replace outlet NOx sensor",p:"nox",t:60},def:{n:"Flush & refill DEF tank",p:"def",t:60},
+ vgt:{n:"Replace VGT actuator",p:"vgt",t:120},alt:{n:"Replace alternator",p:"alt",t:90},ffilt:{n:"Replace fuel filters",p:"ffilt",t:45},
+ lpump:{n:"Replace fuel lift pump",p:"lpump",t:90},opsens:{n:"Replace oil pressure sensor",p:"opsens",t:30},pm:{n:"PM service",p:"pmkit",t:60},
+ airline:{n:"Replace air line",p:"airline",t:45},chamber:{n:"Replace brake chamber",p:"chamber",t:60},brakes:{n:"Brake job",p:"brakekit",t:180}};
+const C=(spn,fmi,d)=>({spn,fmi,d});
+const FAULTS={
+ pm:{w:5,day:1,fix:"pm",codes:[],say:"Just due for a PM service. Oil change and look it over.",hints:["Oil is black and the service sticker is 5,000 miles overdue.","Nothing else wrong here, just routine maintenance."]},
+ airleak:{w:3,day:1,fix:"airline",codes:[],say:"Air pressure bleeds down fast when it's parked.",hints:["Audible hiss near the rear drive axle.","Soapy water bubbles at a cracked air line fitting."]},
+ chamber:{w:2,day:1,fix:"chamber",codes:[],say:"Hissing every time I hit the brakes, and they release slow.",hints:["Leak only shows up with the brakes applied.","Right rear brake chamber diaphragm is ruptured."]},
+ ffilt:{w:3,day:1,fix:"ffilt",codes:[C(94,1,"Fuel delivery pressure: below normal")],say:"Stumbles under load and it's hard to start in the morning.",hints:["Fuel filters are way past their change interval.","Big pressure drop across the filter head."]},
+ opsens:{w:2,day:1,fix:"opsens",codes:[C(100,1,"Engine oil pressure: below normal")],say:"Oil pressure gauge reads zero but the engine sounds fine.",hints:["Oil level is full and the oil looks clean.","A mechanical gauge shows 45 psi. The sensor is lying."]},
+ alt:{w:2,day:1,fix:"alt",codes:[C(168,1,"Battery potential: below normal")],say:"Batteries keep dying overnight, lights are dim.",hints:["Batteries pass a load test after charging.","Only 12.4 V at the batteries with the engine running. Should be about 14 V."]},
+ regen:{w:3,day:2,fix:"regen",codes:[C(3719,16,"DPF soot load: above normal")],say:"Dash says regen needed and it's losing power.",hints:["Exhaust back-pressure is high.","Filter is loaded with soot, but no ash buildup or cracks."]},
+ dpf:{w:2,day:3,fix:"dpf",codes:[C(3719,16,"DPF soot load: above normal"),C(3251,0,"DPF differential pressure: high")],say:"Regen won't clear it. Truck keeps derating.",hints:["Another shop did a forced regen last week. Didn't help.","Ash load is maxed. Regen burns soot, not ash, so the filter is done."]},
+ lpump:{w:2,day:2,fix:"lpump",codes:[C(94,1,"Fuel delivery pressure: below normal")],say:"It died on the highway and won't restart.",hints:["Fuel filters were replaced last month.","Zero fuel pressure from the lift pump while cranking."]},
+ coolant:{w:2,day:2,fix:"wpump",codes:[C(111,1,"Coolant level: below normal")],say:"Keeps losing coolant. Smells sweet in the cab.",hints:["Coolant residue under the front of the engine.","Water pump weep hole is dripping."]},
+ egr:{w:2,day:3,fix:"egr",codes:[C(27,7,"EGR valve position: not responding")],say:"Check engine light and a rough idle.",hints:["EGR valve doesn't move when commanded.","Valve is caked with carbon and the shaft is seized."]},
+ def:{w:2,day:3,fix:"def",codes:[C(3364,1,"DEF quality: below normal")],say:"Derate warning says 5 mph limit is coming!",hints:["Driver filled DEF at a sketchy stop two days ago.","Refractometer reads 18% urea. Good DEF is 32.5%."]},
+ nox:{w:2,day:4,fix:"nox",codes:[C(3226,2,"Outlet NOx sensor: erratic data")],say:"Check engine and emissions lights are on.",hints:["DEF quality tests fine.","Outlet NOx readings jump around. Wiring checks out."]},
+ vgt:{w:2,day:4,fix:"vgt",codes:[C(641,7,"VGT actuator: not responding")],say:"No power on hills, and a weird whistle.",hints:["Boost pressure is low under load.","Actuator doesn't sweep during the self-test."]},
+ brakes:{w:2,day:2,fix:"brakes",codes:[],say:"Grinding when I stop. Failed a roadside inspection.",hints:["Brake stroke is out of adjustment on two axles.","Shoes worn to the rivets, drums scored."]}};
+const MAKES=["Ironhaul 579","Roadmaster T7","Prairie Cascade","Northline VX","Atlas LT","Granite AN"];
+const FLEETS=["Midwest Freight","Lakeshore Logistics","Owner-op Dave","Prairie Haulers","Windy City Carriers","Route 66 Transport","Great Lakes Cartage"];
+const COLORS=["#c8371e","#2f5d7c","#e0b100","#3f7d4e","#f1efe9","#2b2b2b","#7a3e9d","#d9692b"];
+const UPS={
+ bay2:{n:"Second service bay",d:"Work on two trucks at once.",c:4000,ok:s=>s.bays.length===1},
+ bay3:{n:"Third service bay",d:"Three trucks at once.",c:8000,ok:s=>s.bays.length===2},
+ scanner:{n:"Pro diagnostic scanner",d:"Scans take 5 min instead of 20 and show the first clue automatically.",c:2500,ok:s=>!s.up.scanner},
+ delivery:{n:"Parts supplier account",d:"Parts arrive in 45 min instead of 90.",c:1500,ok:s=>!s.up.delivery},
+ tech:{n:"Hire a master tech",d:"Repairs take 25% less time. You still bill book hours.",c:3000,ok:s=>!s.up.tech}};
+
+const rnd=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.floor(Math.random()*a.length)];
+const money=n=>(n<0?"-$":"$")+Math.abs(Math.round(n)).toLocaleString();
+const clock=t=>{const m=t%1440,h=Math.floor(m/60),mm=String(m%60).padStart(2,"0");return `${(h+11)%12+1}:${mm} ${h<12?"AM":"PM"}`};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let S, speed=1, paused=false, dirty=true;
+function fresh(){return{cash:5000,rep:50,day:1,t:OPEN,bays:[null],queue:[],stock:{pmkit:2,ffilt:2,airline:2,opsens:1,def:1,chamber:1},
+ orders:[],up:{},next:OPEN+5,log:[],ds:{rev:0,exp:0,fixed:0},id:1,ended:false,over:false,seenHelp:false}}
+function load(){try{const j=localStorage.getItem(SAVE);if(j)return JSON.parse(j)}catch(e){}return fresh()}
+function save(){try{localStorage.setItem(SAVE,JSON.stringify(S))}catch(e){}}
+function log(msg,cls=""){S.log.unshift({t:S.t,msg,cls});S.log.length=Math.min(S.log.length,60);dirty=true}
+
+function spawn(){
+ const pool=Object.entries(FAULTS).filter(([k,f])=>f.day<=S.day);
+ let r=Math.random()*pool.reduce((a,[,f])=>a+f.w,0),key=pool[0][0];
+ for(const [k,f] of pool){r-=f.w;if(r<=0){key=k;break}}
+ const p=Math.round(rnd(150,270));
+ const tr={id:S.id++,unit:"#"+Math.floor(rnd(100,999)),make:pick(MAKES),fleet:pick(FLEETS),color:pick(COLORS),fault:key,pat:p,max:p,scanned:false,hints:0,job:null,wrong:0};
+ S.queue.push(tr);log(`${tr.fleet} rolled in with ${tr.make} ${tr.unit}.`);
+}
+function schedule(){const f=1.4-S.rep/100;S.next=S.t+Math.max(15,Math.round(rnd(45,105)*f))}
+function deliver(){
+ const due=S.orders.filter(o=>o.at<=S.t);if(!due.length)return;
+ S.orders=S.orders.filter(o=>o.at>S.t);
+ for(const o of due){S.stock[o.p]=(S.stock[o.p]||0)+1;log(`Parts delivered: ${PARTS[o.p].n}.`,"g")}
+}
+function step(){
+ S.t++;const m=S.t%1440;deliver();
+ if(m<CLOSE-60&&S.t>=S.next){if(S.queue.length<5)spawn();schedule()}
+ for(const tr of [...S.queue]){if(--tr.pat<=0){S.queue=S.queue.filter(x=>x!==tr);S.rep=Math.max(0,S.rep-3);log(`${tr.fleet} got tired of waiting and left. Reputation -3.`,"r")}}
+ S.bays.forEach((tr,i)=>{if(tr&&tr.job&&S.t>=tr.job.end)finish(i)});
+ if(m>=CLOSE)endDay();
+}
+function startJob(i,type,mins,repair){const tr=S.bays[i];tr.job={type,start:S.t,end:S.t+Math.round(mins),repair};dirty=true}
+function finish(i){
+ const tr=S.bays[i],f=FAULTS[tr.fault],j=tr.job;tr.job=null;dirty=true;
+ if(j.type==="scan"){tr.scanned=true;if(S.up.scanner&&tr.hints===0)tr.hints=1;log(`Bay ${i+1}: scan done. ${f.codes.length?f.codes.length+" active code(s).":"No active codes."}`)}
+ else if(j.type==="inspect"){tr.hints=Math.min(f.hints.length,tr.hints+1);log(`Bay ${i+1}: inspection found something.`)}
+ else if(j.type==="repair"){
+  const R=REPAIRS[j.repair];
+  if(j.repair===f.fix){
+   const labor=R.t/60*LABOR,parts=R.p?PARTS[R.p].c*MARKUP:0,diag=tr.scanned?DIAG_FEE:0,total=labor+parts+diag,bonus=tr.wrong?1:4;
+   S.cash+=total;S.ds.rev+=total;S.ds.fixed++;S.rep=Math.min(100,S.rep+bonus);S.bays[i]=null;
+   log(`Bay ${i+1}: fixed! ${tr.fleet} paid ${money(total)}. Reputation +${bonus}.`,"g");
+  }else{
+   tr.wrong++;S.rep=Math.max(0,S.rep-2);
+   if(tr.wrong>=3){S.bays[i]=null;S.rep=Math.max(0,S.rep-6);log(`Bay ${i+1}: still broken after 3 tries. ${tr.fleet} towed it to another shop. Reputation -8.`,"r")}
+   else log(`Bay ${i+1}: ${R.n} didn't fix it. Problem is still there, and you eat the parts. Reputation -2.`,"r");
+  }
+ }
+}
+function endDay(){
+ S.ended=true;S.cash-=RENT;S.ds.exp+=RENT;log(`Shop closed. Rent and overhead: ${money(RENT)}.`);
+ if(S.cash<-2000)S.over=true;dirty=true;save();showSummary();
+}
+function nextDay(){
+ S.day++;S.t=(S.day-1)*1440+OPEN;S.ended=false;S.ds={rev:0,exp:0,fixed:0};S.next=S.t+5;
+ for(const tr of S.queue)tr.pat=tr.max;deliver();log(`Day ${S.day}: shop's open.`);closeModal();dirty=true;
+}
+
+function truckSVG(c,lift){
+ return `<svg viewBox="0 0 260 104" class="${lift?"lift":""}" aria-hidden="true">
+ <ellipse cx="130" cy="96" rx="122" ry="5" fill="#000" opacity=".22"/>
+ <rect x="20" y="68" width="226" height="7" fill="#3b3e42"/>
+ <rect x="178" y="60" width="56" height="8" rx="2" fill="#6b6f74"/>
+ <path d="M14 70 L14 46 Q16 37 30 35 L72 31 L72 70 Z" fill="${c}"/>
+ <path d="M14 46 Q16 37 30 35 L72 31 L72 38 L18 44 Z" fill="#fff" opacity=".22"/>
+ <rect x="8" y="60" width="16" height="9" rx="2" fill="#c9ccd0"/>
+ <rect x="14" y="44" width="5" height="16" fill="#9aa0a6"/>
+ <path d="M72 70 L72 14 Q72 8 78 8 L130 8 L130 70 Z" fill="${c}"/>
+ <path d="M130 70 L130 12 L168 12 Q174 12 174 18 L174 70 Z" fill="${c}"/><path d="M130 70 L130 12 L168 12 Q174 12 174 18 L174 70 Z" fill="#000" opacity=".14"/>
+ <path d="M78 14 L106 14 L106 34 L76 34 Z" fill="#a9d4ee"/><path d="M78 14 L90 14 L80 34 L76 34 Z" fill="#fff" opacity=".35"/>
+ <rect x="110" y="18" width="15" height="30" rx="2" fill="none" stroke="#000" stroke-opacity=".3"/>
+ <rect x="134" y="0" width="5" height="64" rx="1.5" fill="#d3d6da"/>
+ <rect x="82" y="62" width="42" height="12" rx="6" fill="#dfe2e5"/><rect x="82" y="62" width="42" height="4" rx="2" fill="#fff" opacity=".5"/>
+ ${[46,194,226].map(x=>`<circle cx="${x}" cy="80" r="15" fill="#1b1c1e"/><circle cx="${x}" cy="80" r="7" fill="#9ca1a7"/><circle cx="${x}" cy="80" r="2.5" fill="#55595e"/>`).join("")}
+ </svg>`;
+}
+
+function render(){
+ dirty=false;
+ document.getElementById("ctrls").innerHTML=
+  `<button data-a="pause" class="${paused?"on":""}">${paused?"Paused":"Pause"}</button>`+
+  [1,2,4].map(n=>`<button data-a="speed" data-v="${n}" class="${speed===n&&!paused?"on":""}">${n}x</button>`).join("")+
+  `<button data-a="parts">Parts</button><button data-a="ups">Upgrades</button><button data-a="help">How to play</button><button data-a="new">New game</button>`;
+ const free=S.bays.some(b=>!b);
+ document.getElementById("bays").innerHTML=S.bays.map((tr,i)=>bay(tr,i)).join("");
+ document.getElementById("queue").innerHTML=S.queue.length?S.queue.map(tr=>`<div class="q">
+  <div class="top"><span>${esc(tr.make)} ${esc(tr.unit)}</span><span class="muted">${esc(tr.fleet)}</span></div>
+  <div class="muted" style="font-style:italic">"${esc(FAULTS[tr.fault].say)}"</div>
+  <div class="pat"><div id="pat-${tr.id}" style="width:${tr.pat/tr.max*100}%"></div></div>
+  <button data-a="pull" data-v="${tr.id}" ${free&&!S.ended?"":"disabled"}>${free?"Pull into bay":"No free bay"}</button></div>`).join("")
+  :`<p class="muted">No trucks waiting. Better reputation brings more customers.</p>`;
+ document.getElementById("log").innerHTML=S.log.map(l=>`<div class="${l.cls}"><span class="t">D${Math.floor(l.t/1440)+1} ${clock(l.t)}</span>${esc(l.msg)}</div>`).join("");
+ live();save();
+}
+function bay(tr,i){
+ if(!tr)return `<div class="bay"><div class="bay-head"><span>Bay ${i+1}</span><span class="who">open</span></div><div class="floor empty"><span>Empty bay</span></div><div class="body"><span class="muted">Pull a truck in from the lot.</span></div></div>`;
+ const f=FAULTS[tr.fault];
+ const codes=tr.scanned?`<div class="codes">${f.codes.length?f.codes.map(c=>`<div><b>SPN ${c.spn} FMI ${c.fmi}</b> ${esc(c.d)}</div>`).join(""):"No active fault codes. Time to use your eyes and ears."}</div>`:"";
+ const hints=f.hints.slice(0,tr.hints).map(h=>`<div class="hint">${esc(h)}</div>`).join("");
+ const acts=tr.job?`<div class="busy" id="busy-${i}"></div><div class="prog"><div id="prog-${i}"></div></div>`:
+  `<div class="acts">${tr.scanned?"":`<button data-a="scan" data-v="${i}">Plug in scanner (${S.up.scanner?5:20}m)</button>`}
+  ${tr.hints<f.hints.length?`<button data-a="inspect" data-v="${i}">Inspect (20m)</button>`:""}
+  <button class="primary" data-a="rmenu" data-v="${i}">Repair…</button><button data-a="away" data-v="${i}">Send away</button></div>`;
+ return `<div class="bay"><div class="bay-head"><span>Bay ${i+1}: ${esc(tr.make)} ${esc(tr.unit)}</span><span class="who">${esc(tr.fleet)}</span></div>
+ <div class="floor">${truckSVG(tr.color,!!tr.job)}</div>
+ <div class="body"><div class="complaint">"${esc(f.say)}"</div>${codes}${hints}
+ ${tr.wrong?`<div class="r">Wrong fixes so far: ${tr.wrong} of 3</div>`:""}${acts}</div></div>`;
+}
+function live(){
+ const c=document.getElementById("cash");c.textContent=money(S.cash);c.className=S.cash<0?"r":"";
+ document.getElementById("rep").textContent=S.rep+" / 100";
+ document.getElementById("day").textContent=S.day;
+ document.getElementById("clock").textContent=clock(S.t)+(S.ended?" (closed)":"");
+ S.bays.forEach((tr,i)=>{if(!tr||!tr.job)return;const p=document.getElementById("prog-"+i),b=document.getElementById("busy-"+i);if(!p)return;
+  p.style.width=Math.min(100,(S.t-tr.job.start)/(tr.job.end-tr.job.start)*100)+"%";
+  const label=tr.job.type==="scan"?"Scanning":tr.job.type==="inspect"?"Inspecting":REPAIRS[tr.job.repair].n;
+  b.textContent=`${label}: ${Math.max(0,tr.job.end-S.t)} min left`});
+ for(const tr of S.queue){const p=document.getElementById("pat-"+tr.id);if(p){const r=tr.pat/tr.max;p.style.width=r*100+"%";p.style.background=r<.3?"var(--bad)":"var(--good)"}}
+}
+
+const mbg=document.getElementById("mbg"),modal=document.getElementById("modal");
+let modalKind=null,modalBay=null,wasPaused=false;
+function openModal(kind,html){if(!modalKind)wasPaused=paused;modalKind=kind;paused=true;modal.innerHTML=html;mbg.classList.add("show");dirty=true}
+function closeModal(){mbg.classList.remove("show");modalKind=null;paused=wasPaused&&!S.ended?wasPaused:false;dirty=true}
+const onOrder=p=>S.orders.filter(o=>o.p===p).length;
+function repairMenu(i){
+ modalBay=i;const tr=S.bays[i];
+ openModal("repair",`<h3>Choose a repair</h3><p class="muted">${esc(tr.make)} ${esc(tr.unit)}. Book labor is billed at ${money(LABOR)}/hr, parts at cost +35%. A wrong repair uses up the part and earns nothing.</p>`+
+ Object.entries(REPAIRS).map(([k,R])=>{const have=R.p?(S.stock[R.p]||0):Infinity,bill=R.t/60*LABOR+(R.p?PARTS[R.p].c*MARKUP:0);
+  return `<div class="row"><div class="grow"><b>${R.n}</b><br><span class="muted num">${R.t} min · bills ${money(bill)}</span></div>
+  ${R.p?`<span class="tag">${PARTS[R.p].n}: ${have} in stock${onOrder(R.p)?`, ${onOrder(R.p)} coming`:""}</span>`:`<span class="tag">No parts</span>`}
+  ${R.p&&!have?`<button data-a="order" data-v="${R.p}" ${S.cash<PARTS[R.p].c?"disabled":""}>Order ${money(PARTS[R.p].c)}</button>`:""}
+  <button class="primary" data-a="do" data-v="${k}" ${have?"":"disabled"}>Do it</button></div>`}).join("")+
+ `<div class="mfoot"><button data-a="close">Cancel</button></div>`);
+}
+function partsMenu(){
+ openModal("parts",`<h3>Parts counter</h3><p class="muted">Orders arrive in ${S.up.delivery?45:90} shop minutes. Anything ordered late shows up next morning.</p>`+
+ Object.entries(PARTS).map(([k,p])=>`<div class="row"><div class="grow"><b>${p.n}</b><br><span class="muted num">${money(p.c)} each</span></div>
+ <span class="tag">${S.stock[k]||0} in stock${onOrder(k)?`, ${onOrder(k)} coming`:""}</span><button data-a="order" data-v="${k}" ${S.cash<p.c?"disabled":""}>Order 1</button></div>`).join("")+
+ `<div class="mfoot"><button data-a="close">Done</button></div>`);
+}
+function upsMenu(){
+ openModal("ups",`<h3>Upgrade the shop</h3>`+Object.entries(UPS).map(([k,u])=>{const ok=u.ok(S);
+ return `<div class="row"><div class="grow"><b>${u.n}</b><br><span class="muted">${u.d}</span></div>
+ ${ok?`<button class="primary" data-a="buy" data-v="${k}" ${S.cash<u.c?"disabled":""}>Buy ${money(u.c)}</button>`:`<span class="tag">${k==="bay3"&&S.bays.length<2?"Needs bay 2":"Owned"}</span>`}</div>`}).join("")+
+ `<div class="mfoot"><button data-a="close">Done</button></div>`);
+}
+function help(){
+ openModal("help",`<h3>Welcome to the shop</h3>
+ <p>You run a heavy-duty repair shop. Trucks show up in the lot with a complaint. Your job is to find what's actually wrong and fix it right the first time.</p>
+ <p><b>The loop:</b> pull a truck into a bay, plug in the scanner to read J1939 fault codes (SPN/FMI), inspect for clues, then pick a repair. Right fix: the customer pays labor, parts and the diag fee. Wrong fix: you eat the part and lose reputation. Three strikes and they tow it elsewhere.</p>
+ <p><b>Watch out:</b> some codes have more than one possible cause. The same low fuel pressure code can be filters or a lift pump. Inspect before you throw parts at it.</p>
+ <p><b>Money:</b> rent is ${money(RENT)} a day. Stock parts, buy upgrades, and keep reputation up so more trucks come in. Go below ${money(-2000)} and the bank shuts you down.</p>
+ <p class="muted">Truck makes, fleets and stories are made up. Your progress saves in this browser.</p>
+ <div class="mfoot"><button class="primary" data-a="close">Open the shop</button></div>`);
+}
+function showSummary(){
+ openModal("sum",S.over?`<h3>Bankrupt</h3><p>The bank padlocked the doors on day ${S.day}. Final cash: ${money(S.cash)}.</p><div class="mfoot"><button class="primary" data-a="new">Start over</button></div>`:
+ `<h3>Day ${S.day} closed</h3><div class="row"><span class="grow">Trucks fixed</span><b class="num">${S.ds.fixed}</b></div>
+ <div class="row"><span class="grow">Revenue</span><b class="num g">${money(S.ds.rev)}</b></div>
+ <div class="row"><span class="grow">Parts, upgrades and rent</span><b class="num r">${money(-S.ds.exp)}</b></div>
+ <div class="row"><span class="grow">Cash on hand</span><b class="num">${money(S.cash)}</b></div>
+ <div class="row"><span class="grow">Reputation</span><b class="num">${S.rep} / 100</b></div>
+ <p class="muted">Trucks in the lot will wait until morning. Parts on order arrive at opening.</p>
+ <div class="mfoot"><button data-a="parts">Order parts</button><button class="primary" data-a="next">Open day ${S.day+1}</button></div>`);
+}
+
+document.addEventListener("click",e=>{
+ const b=e.target.closest("[data-a]");if(!b||b.disabled)return;const a=b.dataset.a,v=b.dataset.v;
+ if(a==="pause"){if(!S.ended)paused=!paused}
+ else if(a==="speed"){speed=+v;paused=false}
+ else if(a==="pull"){const tr=S.queue.find(t=>t.id==v),i=S.bays.indexOf(null);if(tr&&i>=0){S.queue=S.queue.filter(t=>t!==tr);S.bays[i]=tr;log(`${tr.make} ${tr.unit} pulled into bay ${i+1}.`)}}
+ else if(a==="scan")startJob(+v,"scan",S.up.scanner?5:20);
+ else if(a==="inspect")startJob(+v,"inspect",20);
+ else if(a==="rmenu")repairMenu(+v);
+ else if(a==="do"){const R=REPAIRS[v];if(R.p)S.stock[R.p]--;closeModal();startJob(modalBay,"repair",R.t*(S.up.tech?.75:1),v);log(`Bay ${modalBay+1}: starting ${R.n}.`)}
+ else if(a==="away"){const tr=S.bays[+v];S.bays[+v]=null;const fee=tr.scanned?DIAG_FEE:0;S.cash+=fee;S.ds.rev+=fee;const hit=tr.scanned?2:4;S.rep=Math.max(0,S.rep-hit);
+  log(`Sent ${tr.fleet} away${fee?` with a ${money(fee)} diag bill`:""}. Reputation -${hit}.`,"r")}
+ else if(a==="order"){const p=PARTS[v];S.cash-=p.c;S.ds.exp+=p.c;S.orders.push({p:v,at:S.t+(S.up.delivery?45:90)});log(`Ordered ${p.n} for ${money(p.c)}.`);
+  if(modalKind==="repair")repairMenu(modalBay);else if(modalKind==="parts")partsMenu()}
+ else if(a==="buy"){const u=UPS[v];S.cash-=u.c;S.ds.exp+=u.c;if(v.startsWith("bay"))S.bays.push(null);else S.up[v]=true;log(`Bought: ${u.n}.`,"g");upsMenu()}
+ else if(a==="parts")partsMenu();
+ else if(a==="ups")upsMenu();
+ else if(a==="help")help();
+ else if(a==="close"){closeModal();if(S.ended&&!S.over)showSummary()}
+ else if(a==="next")nextDay();
+ else if(a==="new"){S=fresh();S.seenHelp=true;closeModal();paused=false;help()}
+ dirty=true;render();
+});
+mbg.addEventListener("click",e=>{if(e.target===mbg&&modalKind!=="sum")closeModal()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&modalKind&&modalKind!=="sum"){closeModal();render()}});
+
+S=load();
+setInterval(()=>{
+ if(!paused&&!S.ended&&!S.over){for(let k=0;k<speed;k++){step();if(S.ended)break}}
+ if(dirty)render();else live();
+},200);
+render();
+if(!S.seenHelp){S.seenHelp=true;help()}else if(S.ended)showSummary();
+}
+</script>
+</body>
+</html>
