@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Big Rig Repair 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: you are the mechanic; quiet HUD, the shop does the talking
+   IDEA: a real work order clipped to a board, ticked off as you go
+   PICTURE: the 3D shop itself, full screen, truck in the bay
+   COLOUR and TYPE: concrete grey, toolbox red, safety yellow lines; Barlow Condensed
+   LAYOUT: full-bleed 3D view, work order top-left, prompt under the crosshair */
+:root{color-scheme:dark;--ink:#f1eee8;--muted:#b9b4ab;--red:#c8371e;--good:#6fd39b;--bad:#ff8a7a;--card:rgba(20,21,23,.82)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#111;color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif}
+#view,#view canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2,h3{font-family:"Barlow Condensed",sans-serif;margin:0;line-height:1.05}
+.cross{position:fixed;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;pointer-events:none;
+ background:conic-gradient(var(--red) calc(var(--p,0)*1turn),transparent 0);-webkit-mask:radial-gradient(circle,transparent 18px,#000 19px,#000 22px,transparent 23px);mask:radial-gradient(circle,transparent 18px,#000 19px,#000 22px,transparent 23px)}
+.dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.6);pointer-events:none}
+#prompt{position:fixed;left:50%;top:calc(50% + 40px);transform:translateX(-50%);text-align:center;pointer-events:none;text-shadow:0 1px 3px #000;white-space:nowrap}
+#prompt b{display:inline-block;background:var(--ink);color:#111;border-radius:4px;padding:0 7px;margin-right:6px;font-family:"Barlow Condensed";text-shadow:none}
+#prompt .why{color:var(--bad);display:block;font-size:15px}
+.wo{position:fixed;left:16px;top:16px;width:min(340px,calc(100vw - 32px));background:var(--card);border:1px solid rgba(255,255,255,.12);border-top:4px solid var(--red);border-radius:10px;padding:12px 14px;backdrop-filter:blur(6px)}
+.wo h2{font-size:24px}.wo .sub{color:var(--muted);font-size:14px;margin:2px 0 8px}
+.wo ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px;font-size:15px}
+.wo li{display:flex;gap:8px;color:var(--muted)}.wo li::before{content:"";flex:none;width:14px;height:14px;margin-top:4px;border:2px solid #777;border-radius:3px}
+.wo li.done{color:var(--ink);text-decoration:line-through;text-decoration-color:rgba(255,255,255,.35)}.wo li.done::before{background:var(--good);border-color:var(--good)}
+.wo li.now{color:var(--ink);font-weight:600}.wo li.now::before{border-color:var(--red)}
+#hold{position:fixed;right:16px;bottom:16px;background:var(--card);border-radius:8px;padding:6px 12px;font-size:15px;display:none}
+.keys{position:fixed;right:16px;top:16px;background:var(--card);border-radius:8px;padding:8px 12px;font-size:14px;color:var(--muted);line-height:1.6}
+.keys b{color:var(--ink);font-family:"Barlow Condensed"}
+.ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,8,10,.6);padding:16px}
+.ov.hide{display:none}
+.panel{background:#1d1f22;border:1px solid rgba(255,255,255,.12);border-top:5px solid var(--red);border-radius:14px;max-width:520px;width:100%;padding:22px}
+.panel h3{font-size:40px;margin-bottom:8px}.panel p{margin:8px 0;color:#d9d5ce}
+.panel .row{display:flex;justify-content:space-between;border-top:1px solid rgba(255,255,255,.1);padding:7px 0;font-variant-numeric:tabular-nums}
+button{background:var(--red);color:#fff;border:0;border-radius:8px;padding:12px 18px;min-height:44px;font:600 17px Barlow,sans-serif;cursor:pointer;margin-top:12px}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.small{font-size:14px;color:var(--muted)}
+@media(max-width:600px){.keys{display:none}.wo{font-size:14px}}
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div class="dot"></div><div class="cross" id="ring"></div>
+<div id="prompt"></div>
+<div class="wo"><h2>Work order #1042</h2><div class="sub">Ironhaul 579, unit #482. "Grinding when I stop, front left." Diagnosis: front left brake shoes worn to the rivets.</div><ol id="steps"></ol></div>
+<div class="keys"><b>WASD</b> walk · <b>Shift</b> run · <b>C</b> crouch<br><b>Mouse</b> look · hold <b>E</b> or <b>click</b> to work<br><b>Esc</b> pause</div>
+<div id="hold">Holding: new brake shoes</div>
+<div class="ov" id="start"><div class="panel">
+ <h3>Bay 1, front left brake job</h3>
+ <p>You're the mechanic. Do the job the way you would on a real truck: jack it up, pull the lug nuts, wheel and drum, swap the shoes, then put it all back together.</p>
+ <p>Aim the dot at a part and hold <b>E</b> (or the mouse button) to work on it. If something's in the way, the prompt tells you what to do first.</p>
+ <p class="small" id="touchnote" hidden>This prototype needs a keyboard and mouse.</p>
+ <button id="go">Clock in</button>
+</div></div>
+<div class="ov hide" id="pause"><div class="panel"><h3>On break</h3><p>Click to get back to work.</p><button id="resume">Back to work</button></div></div>
+<div class="ov hide" id="done"><div class="panel"><h3>Job complete</h3><p id="donemsg"></p>
+ <div class="row"><span>Labor, 3.0 hrs @ $150</span><b>$450</b></div>
+ <div class="row"><span>Brake shoe kit</span><b>$385</b></div>
+ <div class="row"><span>Total billed</span><b>$835</b></div>
+ <button id="again">Do another one</button></div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+// ---------- renderer / scene ----------
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.95;renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.getElementById('view').appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x1a1b1d);scene.fog=new THREE.Fog(0x1a1b1d,16,32);
+const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),0.04).texture;
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.03,80);camera.rotation.order='YXZ';
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+// ---------- helpers ----------
+const M=o=>new THREE.MeshStandardMaterial(o);
+function mesh(geo,mat,x=0,y=0,z=0,parent){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;if(parent)parent.add(m);return m}
+const box=(w,h,d,mat,x,y,z,p)=>mesh(new THREE.BoxGeometry(w,h,d),mat,x,y,z,p);
+function cylX(r,len,seg=32){const g=new THREE.CylinderGeometry(r,r,len,seg);g.rotateZ(Math.PI/2);return g}
+function tex(w,h,draw,rep){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);
+ t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;if(rep)t.repeat.set(rep[0],rep[1]);t.anisotropy=8;return t}
+
+// ---------- materials ----------
+const paint=new THREE.MeshPhysicalMaterial({color:0x9e2219,metalness:.35,roughness:.35,clearcoat:1,clearcoatRoughness:.08});
+const chrome=M({color:0xffffff,metalness:1,roughness:.1});
+const alum=M({color:0xd3d6da,metalness:.9,roughness:.28});
+const darkMetal=M({color:0x222324,metalness:.55,roughness:.6});
+const rubber=M({color:0x151515,roughness:.93});
+const glass=M({color:0x0b141b,metalness:.9,roughness:.04});
+const drumMat=M({color:0x5c4636,metalness:.65,roughness:.78});
+const nutMat=M({color:0xc2c6ca,metalness:.95,roughness:.25});
+const ghostMat=new THREE.MeshBasicMaterial({color:0x58d0ff,transparent:true,opacity:.38,depthWrite:false});
+const lampMat=M({color:0xfffbea,emissive:0xfff3d1,emissiveIntensity:3});
+
+// ---------- shop ----------
+const concrete=tex(1024,1024,(g,w,h)=>{g.fillStyle='#8e8b85';g.fillRect(0,0,w,h);
+ for(let i=0;i<26000;i++){const v=110+Math.random()*60|0;g.fillStyle=`rgba(${v},${v-3},${v-8},.35)`;g.fillRect(Math.random()*w,Math.random()*h,2,2)}
+ for(let i=0;i<9;i++){const x=Math.random()*w,y=Math.random()*h,r=30+Math.random()*110,gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(35,30,25,.38)');gr.addColorStop(1,'rgba(35,30,25,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,2*r,2*r)}
+ g.strokeStyle='rgba(40,38,35,.6)';g.lineWidth=3;g.strokeRect(0,0,w,h)},[4,4]);
+const floor=mesh(new THREE.PlaneGeometry(16,16),M({map:concrete,roughness:.82,metalness:0}),0,0,0,scene);floor.rotation.x=-Math.PI/2;floor.castShadow=false;
+const yellow=M({color:0xe0b100,roughness:.6});
+for(const x of [-2.3,2.3]){const l=mesh(new THREE.PlaneGeometry(.12,11),yellow,x,.003,-.4,scene);l.rotation.x=-Math.PI/2;l.castShadow=false}
+const ribs=tex(512,512,(g,w,h)=>{for(let x=0;x<w;x+=32){const gr=g.createLinearGradient(x,0,x+32,0);gr.addColorStop(0,'#8c9399');gr.addColorStop(.5,'#b3b9be');gr.addColorStop(1,'#7c8389');g.fillStyle=gr;g.fillRect(x,0,32,h)}},[6,2]);
+const wallMat=M({map:ribs,roughness:.55,metalness:.4});
+[[0,3.25,-8,0],[0,3.25,8,Math.PI],[-8,3.25,0,Math.PI/2],[8,3.25,0,-Math.PI/2]].forEach(([x,y,z,r])=>{const w=mesh(new THREE.PlaneGeometry(16,6.5),wallMat,x,y,z,scene);w.rotation.y=r;w.castShadow=false});
+const slats=tex(256,512,(g,w,h)=>{for(let y=0;y<h;y+=24){g.fillStyle='#c9ccce';g.fillRect(0,y,w,20);g.fillStyle='#8f9396';g.fillRect(0,y+20,w,4)}},[1,2]);
+box(5,5,.08,M({map:slats,roughness:.5,metalness:.3}),0,2.5,-7.95,scene);
+const ceil=mesh(new THREE.PlaneGeometry(16,16),M({color:0x2a2c2f,roughness:.9}),0,6.5,0,scene);ceil.rotation.x=Math.PI/2;
+for(const x of [-3,0,3])for(const z of [-4,0,4])box(.25,.06,2.4,lampMat,x,6.4,z,scene).castShadow=false;
+scene.add(new THREE.HemisphereLight(0xf4f1ea,0x3a3632,.55));
+for(const [x,z] of [[-3,-3],[3,-3],[-3,3],[3,3]]){const p=new THREE.PointLight(0xfff1dc,55,18,2);p.position.set(x,6,z);scene.add(p)}
+const sun=new THREE.DirectionalLight(0xffffff,1.5);sun.position.set(3,9,2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:1,far:25});sun.shadow.bias=-.0004;scene.add(sun);
+// workbench + toolbox
+const wood=M({color:0x8a6a45,roughness:.75});
+box(.9,.06,2.2,wood,-5.5,.92,1.5,scene);for(const dz of [-1,1])for(const dx of [-.38,.38])box(.06,.9,.06,darkMetal,-5.5+dx,.45,1.5+dz,scene);
+const peg=tex(256,256,(g,w,h)=>{g.fillStyle='#b48d5e';g.fillRect(0,0,w,h);g.fillStyle='#5d4529';for(let x=8;x<w;x+=16)for(let y=8;y<h;y+=16)g.fillRect(x,y,3,3)});
+const pb=box(.04,1.2,2.2,M({map:peg,roughness:.9}),-7.95,1.8,1.5,scene);
+for(let i=0;i<6;i++)box(.04,.35+.1*(i%3),.05,i%2?chrome:paint,-7.9,1.8,.7+i*.3,scene);
+const drawers=tex(256,512,(g,w,h)=>{g.fillStyle='#b8281a';g.fillRect(0,0,w,h);for(let y=20;y<h;y+=58){g.fillStyle='#7d1910';g.fillRect(8,y,w-16,4);g.fillStyle='#d8dbde';g.fillRect(w/2-40,y+16,80,8)}});
+box(.7,1.2,1.4,M({map:drawers,roughness:.35,metalness:.3}),-5.5,.6,-3,scene);
+const label=tex(256,128,(g,w,h)=>{g.fillStyle='#c89f6a';g.fillRect(0,0,w,h);g.fillStyle='#2b2118';g.font='bold 30px Barlow, sans-serif';g.fillText('NEW BRAKE',30,52);g.fillText('SHOES  4707Q',30,92)});
+const shoeBox=box(.32,.18,.46,M({map:label,roughness:.9}),-5.45,1.04,1.5,scene);shoeBox.userData.target={kind:'bench'};
+const sign=tex(512,128,(g,w,h)=>{g.fillStyle='#f2efe8';g.fillRect(0,0,w,h);g.fillStyle='#c8371e';g.font='bold 86px "Barlow Condensed", sans-serif';g.fillText('BAY 1',150,100)});
+mesh(new THREE.PlaneGeometry(2.4,.6),M({map:sign,roughness:.6}),-4,4.6,-7.9,scene);
+
+// ---------- truck (front faces -z, pivots on rear axle so jacking tilts it) ----------
+const truckRoot=new THREE.Group();truckRoot.position.set(0,0,2.9);scene.add(truckRoot);
+const truck=new THREE.Group();truck.position.z=-2.9;truckRoot.add(truck);
+for(const x of [-.43,.43])box(.1,.25,7.8,darkMetal,x,.95,-.3,truck);
+box(2.5,.34,.26,chrome,0,.78,-4.4,truck);
+box(2.1,.9,1.65,paint,0,1.55,-3.48,truck);
+const grilleT=tex(256,256,(g,w,h)=>{g.fillStyle='#d9dde1';g.fillRect(0,0,w,h);g.fillStyle='#202224';for(let y=14;y<h;y+=22)g.fillRect(10,y,w-20,10)});
+box(1.15,.82,.04,M({map:grilleT,metalness:.9,roughness:.2}),0,1.5,-4.32,truck);
+for(const x of [-.82,.82]){box(.34,.14,.04,lampMat,x,1.32,-4.31,truck).castShadow=false}
+for(const x of [-1.05,1.05]){const g=new THREE.CylinderGeometry(.62,.62,.42,28,1,true,0,Math.PI);g.rotateZ(Math.PI/2);const f=mesh(g,M({color:0x1c1c1c,roughness:.6,side:THREE.DoubleSide}),x,.52,-2.6,truck)}
+box(2.4,.3,1.6,darkMetal,0,1.2,-1.9,truck);
+box(2.4,1.9,1.6,paint,0,2.3,-1.9,truck);
+box(2.3,.4,1.6,paint,0,3.45,-1.9,truck);
+box(2.4,2.3,1.5,paint,0,2.5,-.35,truck);
+box(2.2,.75,.05,glass,0,2.75,-2.72,truck);
+for(const x of [-1.215,1.215]){box(.04,.6,.7,glass,x,2.72,-2.2,truck);box(.08,.5,.06,chrome,x*1.12,2.55,-2.62,truck);box(.2,.06,.06,darkMetal,x*1.06,2.55,-2.62,truck)}
+const decal=tex(512,256,(g,w,h)=>{g.fillStyle='rgba(0,0,0,0)';g.fillRect(0,0,w,h);g.fillStyle='#f4f1ea';g.font='bold 92px "Barlow Condensed", sans-serif';g.fillText('IRONHAUL',40,120);g.font='600 54px Barlow, sans-serif';g.fillText('UNIT #482',44,200)});
+const dm=mesh(new THREE.PlaneGeometry(.95,.48),new THREE.MeshStandardMaterial({map:decal,transparent:true,roughness:.4}),-1.205,1.95,-1.95,truck);dm.rotation.y=-Math.PI/2;dm.castShadow=false;
+for(const x of [-1,1]){const t=mesh(cylX(.33,1.3,32),alum,x,.86,-.4,truck);t.rotation.y=Math.PI/2;
+ box(.3,.25,.55,chrome,x*1.12,.55+.0,-1.9,truck)}
+for(const x of [-1.25,1.25]){mesh(new THREE.CylinderGeometry(.07,.07,2.8,20),chrome,x,2.5,.5,truck)}
+box(1,.1,.9,darkMetal,0,1.15,2.25,truck);box(2.2,.06,2.6,darkMetal,0,1.09,2.2,truck);
+for(const x of [-1,1])box(.6,.6,.02,rubber,x,.55,3.58,truck);
+box(1.9,.14,.14,darkMetal,0,.5,-2.6,truck);for(const z of [1.6,2.9])box(1.9,.18,.18,darkMetal,0,.52,z,truck);
+
+// wheels
+const tireProfile=[[.29,-.15],[.42,-.15],[.49,-.14],[.515,-.11],[.522,-.05],[.522,.05],[.515,.11],[.49,.14],[.42,.15],[.29,.15]].map(([r,y])=>new THREE.Vector2(r,y));
+const tireGeo=new THREE.LatheGeometry(tireProfile,56);tireGeo.rotateZ(Math.PI/2);
+const rimGeo=cylX(.29,.27,40),bossGeo=cylX(.11,.29,24),nutGeo=cylX(.022,.035,6),studGeo=cylX(.009,.1,8);
+function makeWheel(){const g=new THREE.Group();mesh(tireGeo,rubber,0,0,0,g);mesh(rimGeo,alum,0,0,0,g);mesh(bossGeo,darkMetal,0,0,0,g);return g}
+const ring=(i,r=.143)=>[Math.sin(i/10*Math.PI*2)*r,Math.cos(i/10*Math.PI*2)*r];
+function staticWheel(x,z,side,nuts){const w=makeWheel();w.position.set(x,.52,z);truck.add(w);
+ if(nuts)for(let i=0;i<10;i++){const [a,b]=ring(i);mesh(nutGeo,nutMat,side*.1725,a,b,w)}}
+staticWheel(1.05,-2.6,1,true);
+for(const z of [1.6,2.9])for(const s of [-1,1]){staticWheel(s*.85,z,s,false);staticWheel(s*1.17,z,s,true)}
+
+// ---------- the job: front-left wheel end, every piece is its own part ----------
+const hub=new THREE.Group();hub.position.set(-1.05,.52,-2.6);truck.add(hub);
+mesh(cylX(.24,.02,40),darkMetal,.15,0,0,hub);
+mesh(cylX(.12,.12,28),M({color:0x6d6f71,metalness:.8,roughness:.45}),-.06,0,0,hub);
+for(let i=0;i<10;i++){const [a,b]=ring(i);mesh(studGeo,nutMat,-.15,a,b,hub)}
+function shoesMesh(inner,color){const g=new THREE.Group();const mat=M({color,roughness:.85,metalness:.1});
+ for(const c of [Math.PI/2,-Math.PI/2]){const s=new THREE.Shape(),a0=c-1.2,a1=c+1.2;s.absarc(0,0,.195,a0,a1,false);s.absarc(0,0,inner,a1,a0,true);
+  const geo=new THREE.ExtrudeGeometry(s,{depth:.14,bevelEnabled:false,curveSegments:24});geo.rotateY(Math.PI/2);geo.translate(-.07,0,0);mesh(geo,mat,0,0,0,g)}
+ const web=M({color:0x3a3c3e,metalness:.7,roughness:.5});mesh(cylX(.02,.16,12),web,0,0,0,g);g.position.x=.05;return g}
+const oldShoes=shoesMesh(.186,0x3b332c);hub.add(oldShoes);
+const newShoes=shoesMesh(.158,0xbca783);hub.add(newShoes);newShoes.visible=false;
+const drum=new THREE.Group();mesh(cylX(.21,.2,44),drumMat,0,0,0,drum);mesh(cylX(.165,.012,40),M({color:0x4a3a2f,metalness:.6,roughness:.8}),-.104,0,0,drum);drum.position.x=.03;hub.add(drum);
+const wheel=makeWheel();wheel.position.x=-.02;hub.add(wheel);
+const nuts=[];for(let i=0;i<10;i++){const [a,b]=ring(i);const n=mesh(nutGeo,nutMat.clone(),-.1725,a,b,hub);nuts.push(n)}
+
+const flat=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,Math.PI/2));
+const P={shoes:{obj:oldShoes,name:'brake shoes',below:null,time:1.6,worn:true},
+ drum:{obj:drum,name:'brake drum',below:'shoes',time:1.1,floor:new THREE.Vector3(-2.15,.105,-1.75)},
+ wheel:{obj:wheel,name:'wheel',below:'drum',time:1.3,raised:true,floor:new THREE.Vector3(-2.45,.152,-3.35)}};
+nuts.forEach((n,i)=>P['nut'+i]={obj:n,name:'lug nut',below:'wheel',time:.45,nut:true});
+for(const [id,p] of Object.entries(P)){p.installed=true;p.home={pos:p.obj.position.clone(),quat:p.obj.quaternion.clone()};p.obj.userData.target={kind:'part',id}}
+newShoes.userData.target={kind:'part',id:'shoes'};
+
+// floor jack (lives in the shop, not on the truck)
+const jack=new THREE.Group();scene.add(jack);const jackRed=M({color:0xc8371e,metalness:.4,roughness:.4});
+box(.32,.16,.95,jackRed,-.72,.1,-1.85,jack);for(const z of [-2.25,-1.45])for(const dx of [-.15,.15])mesh(cylX(.05,.04,16),darkMetal,-.72+dx,.05,z,jack);
+const saddle=mesh(new THREE.CylinderGeometry(.07,.07,.05,20),darkMetal,-.72,.405,-2.6,jack);
+const arm=box(.08,.08,.5,jackRed,-.72,.27,-2.38,jack);arm.rotation.x=-.5;
+const handle=mesh(new THREE.CylinderGeometry(.02,.02,1.3,10),chrome,-1.15,.55,-1.2,jack);handle.rotation.set(.45,0,.75);
+jack.userData.target={kind:'jack'};
+
+// ---------- state ----------
+let raised=false,holding=false,busy=0,started=false,doneJob=false;const t0={v:0};
+const ms={};const nutsOff=()=>nuts.filter((n,i)=>!P['nut'+i].installed).length;
+const STEPS=[['raised','Raise the front axle with the floor jack'],['nutsOff',()=>`Remove the lug nuts (${ms.nutsOff?10:nutsOff()}/10)`],['wheelOff','Pull the wheel'],
+ ['drumOff','Pull the brake drum'],['oldOff','Remove the worn shoes'],['grabbed','Grab new shoes from the bench'],['newOn','Install the new shoes'],
+ ['drumOn','Reinstall the drum'],['wheelOn','Reinstall the wheel'],['nutsOn',()=>`Install the lug nuts (${ms.nutsOn?10:(ms.wheelOn?10-nutsOff():0)}/10)`],['lowered','Lower the truck']];
+function drawSteps(){const first=STEPS.findIndex(([k])=>!ms[k]);
+ document.getElementById('steps').innerHTML=STEPS.map(([k,t],i)=>`<li class="${ms[k]?'done':i===first?'now':''}">${typeof t==='function'?t():t}</li>`).join('')}
+drawSteps();
+
+function whyNotRemove(id){const p=P[id];if(id==='shoes'&&!p.worn)return 'Those are the new shoes';
+ const b=Object.keys(P).find(k=>P[k].below===id&&P[k].installed);if(b)return `Take off the ${P[b].nut?'lug nuts':P[b].name} first`;
+ if(p.raised&&!raised)return 'Jack the truck up first';return null}
+function whyNotInstall(id){const p=P[id];if(p.below&&!P[p.below].installed)return `Put the ${P[p.below].name} on first`;
+ if(id==='shoes'&&!holding)return 'Grab new shoes from the bench';if(p.raised&&!raised)return 'Jack the truck up first';return null}
+
+// tweens / anims
+const anims=[];const ease=k=>k<.5?2*k*k:1-(-2*k+2)**2/2;
+function anim(dur,fn,done){anims.push({t:0,dur,fn,done})}
+function moveTo(obj,pos,quat,dur,done,lift=.25){const p0=obj.position.clone(),q0=obj.quaternion.clone();busy++;
+ anim(dur,k=>{const e=ease(k);obj.position.lerpVectors(p0,pos,e);obj.position.y+=Math.sin(e*Math.PI)*lift;obj.quaternion.slerpQuaternions(q0,quat,e)},()=>{busy--;done&&done()})}
+
+function removePart(id){const p=P[id];p.installed=false;
+ if(p.nut){const o=p.obj,start=o.position.x;busy++;clank(1600);anim(.18,k=>o.position.x=start-.06*k,()=>{busy--;o.position.copy(p.home.pos);o.material=ghostMat;o.castShadow=false});
+  if(nutsOff()===10)ms.nutsOff=true}
+ else{scene.attach(p.obj);const dest=id==='shoes'?new THREE.Vector3(-2.05,.075,-.9):p.floor;
+  moveTo(p.obj,dest,flat,.9,()=>{clank(id==='wheel'?220:420);if(id==='shoes'){p.obj.userData.target=null;p.obj=newShoes}});
+  ms[{wheel:'wheelOff',drum:'drumOff',shoes:'oldOff'}[id]]=true}
+ drawSteps()}
+function installPart(id){const p=P[id];p.installed=true;
+ if(p.nut){const o=p.obj;o.material=nutMat.clone();o.castShadow=true;o.visible=true;busy++;clank(1900);anim(.18,k=>o.position.x=p.home.pos.x-.06*(1-k),()=>busy--);
+  if(ms.wheelOn&&nutsOff()===0)ms.nutsOn=true}
+ else if(id==='shoes'){holding=false;newShoes.visible=true;newShoes.traverse(m=>{if(m.isMesh&&m.userData.mat){m.material=m.userData.mat;m.castShadow=true}});p.worn=false;ms.newOn=true;clank(700);document.getElementById('hold').style.display='none'}
+ else{const wp=hub.localToWorld(p.home.pos.clone()),wq=hub.getWorldQuaternion(new THREE.Quaternion()).multiply(p.home.quat);
+  moveTo(p.obj,wp,wq,.9,()=>{hub.attach(p.obj);p.obj.position.copy(p.home.pos);p.obj.quaternion.copy(p.home.quat);clank(id==='wheel'?260:480)});
+  if(ms.newOn)ms[id==='wheel'?'wheelOn':'drumOn']=true}
+ drawSteps()}
+function setJack(up){busy++;const a0=truckRoot.rotation.x,a1=up?.022:0,s0=saddle.position.y,s1=up?.525:.405,r0=arm.rotation.x,r1=up?-.75:-.5;
+ anim(1.2,k=>{const e=ease(k);truckRoot.rotation.x=a0+(a1-a0)*e;saddle.position.y=s0+(s1-s0)*e;arm.rotation.x=r0+(r1-r0)*e;arm.position.y=.27+(saddle.position.y-.405)*.5},()=>{busy--;raised=up;
+  if(up)ms.raised=true;else if(ms.nutsOn){ms.lowered=true;finish()}drawSteps()});pump()}
+
+function actionFor(t){
+ if(t.kind==='jack'){if(raised){const ok=P.wheel.installed&&nutsOff()===0;return{label:'Lower the truck',ok,why:ok?null:!P.wheel.installed?'Put the wheel back on first':'Install all the lug nuts first',time:1.4,run:()=>setJack(false)}}
+  return{label:'Pump the jack: raise front axle',ok:true,time:1.4,run:()=>setJack(true)}}
+ if(t.kind==='bench')return holding||!P.shoes.worn?{label:'Brake shoe box',ok:false,why:holding?'Already holding new shoes':'Job already has new shoes'}:{label:'Grab new brake shoes',ok:true,time:.4,run:()=>{holding=true;ms.grabbed=true;document.getElementById('hold').style.display='block';drawSteps();clank(900)}};
+ const p=P[t.id];
+ if(p.installed){const why=whyNotRemove(t.id);return{label:(p.nut?'Zip off ':'Remove ')+(t.id==='shoes'?'worn ':'')+p.name,ok:!why,why,time:p.time,gun:p.nut,run:()=>removePart(t.id)}}
+ const why=whyNotInstall(t.id);return{label:(p.nut?'Run on ':'Install ')+(t.id==='shoes'?'new ':'')+p.name,ok:!why,why,time:p.time,gun:p.nut,run:()=>installPart(t.id)}}
+
+// ghosts show where a removed part can go back
+function updateGhosts(){nuts.forEach((n,i)=>{if(!P['nut'+i].installed)n.visible=P.wheel.installed});
+ if(P.shoes.worn===true&&!P.shoes.installed){const show=holding&&!P.drum.installed;newShoes.visible=show;
+  newShoes.traverse(m=>{if(m.isMesh){if(!m.userData.mat)m.userData.mat=m.material;m.material=ghostMat;m.castShadow=false}})}}
+
+// ---------- audio (impact gun + clanks), made in code ----------
+let ac=null,gun=null;
+function initAudio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){ac=null}}
+function gunOn(){if(!ac||gun)return;try{const o=ac.createOscillator(),l=ac.createOscillator(),lg=ac.createGain(),g=ac.createGain(),out=ac.createGain();
+ o.type='sawtooth';o.frequency.value=72;l.type='square';l.frequency.value=24;lg.gain.value=.5;g.gain.value=.5;out.gain.value=.07;
+ l.connect(lg).connect(g.gain);o.connect(g).connect(out).connect(ac.destination);o.start();l.start();gun={o,l}}catch(e){}}
+function gunOff(){if(gun){try{gun.o.stop();gun.l.stop()}catch(e){}gun=null}}
+function clank(f){if(!ac)return;try{const n=ac.sampleRate*.18,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**3;
+ const s=ac.createBufferSource(),bp=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;bp.type='bandpass';bp.frequency.value=f;bp.Q.value=4;g.gain.value=.5;s.connect(bp).connect(g).connect(ac.destination);s.start()}catch(e){}}
+function pump(){for(let i=0;i<4;i++)setTimeout(()=>clank(300),i*280)}
+
+// ---------- player ----------
+const pl={pos:new THREE.Vector3(-3.3,0,-1.1),yaw:Math.atan2(-2.25,1.5),pitch:-.32,h:1.7,crouch:false};
+const keys={};let workDown=false,latch=false,locked=false,lockWorks=false;
+const blocks=[[-1.38,1.38,-4.55,3.65],[-5.97,-5.03,.38,2.62],[-5.87,-5.13,-3.72,-2.28]];
+function collide(p){const r=.3;p.x=Math.max(-7.6,Math.min(7.6,p.x));p.z=Math.max(-7.6,Math.min(7.6,p.z));
+ for(const [x0,x1,z0,z1] of blocks){if(p.x>x0-r&&p.x<x1+r&&p.z>z0-r&&p.z<z1+r){const d=[p.x-(x0-r),(x1+r)-p.x,p.z-(z0-r),(z1+r)-p.z],m=Math.min(...d);
+  if(m===d[0])p.x=x0-r;else if(m===d[1])p.x=x1+r;else if(m===d[2])p.z=z0-r;else p.z=z1+r}}}
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyE')workDown=true;if(e.code==='KeyC')pl.crouch=!pl.crouch});
+addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyE'){workDown=false;latch=false}});
+const cv=renderer.domElement;let dragging=false;
+cv.addEventListener('mousedown',e=>{if(!started)return;if(locked)workDown=true;else{dragging=true;tryLock()}});
+addEventListener('mouseup',()=>{dragging=false;if(locked){workDown=false;latch=false}});
+addEventListener('mousemove',e=>{if(!started||!(locked||dragging))return;pl.yaw-=e.movementX*.0022;pl.pitch=Math.max(-1.45,Math.min(1.45,pl.pitch-e.movementY*.0022))});
+function tryLock(){try{const r=cv.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===cv;if(locked)lockWorks=true;
+ document.getElementById('pause').classList.toggle('hide',locked||!lockWorks||!started||doneJob)});
+document.getElementById('go').onclick=()=>{initAudio();started=true;t0.v=performance.now();document.getElementById('start').classList.add('hide');tryLock()};
+document.getElementById('resume').onclick=()=>{document.getElementById('pause').classList.add('hide');tryLock()};
+document.getElementById('again').onclick=()=>location.reload();
+if(matchMedia('(pointer:coarse)').matches)document.getElementById('touchnote').hidden=false;
+function finish(){doneJob=true;gunOff();const s=Math.round((performance.now()-t0.v)/1000);
+ document.getElementById('donemsg').textContent=`Front left brakes done in ${Math.floor(s/60)}m ${s%60}s. Unit #482 stops straight again.`;
+ document.getElementById('done').classList.remove('hide');try{document.exitPointerLock()}catch(e){}}
+
+// ---------- loop ----------
+const ray=new THREE.Raycaster();ray.far=2.8;const center=new THREE.Vector2(0,0);
+const pickables=[...nuts,wheel,drum,oldShoes,newShoes,jack,shoeBox];
+const promptEl=document.getElementById('prompt'),ringEl=document.getElementById('ring');
+let hoverKey=null,hoverObj=null,holdT=0,lastPrompt='';
+function visibleChain(o){for(;o;o=o.parent)if(!o.visible)return false;return true}
+function targetOf(o){for(;o;o=o.parent)if(o.userData.target)return [o.userData.target,o];return [null,null]}
+function highlight(o,on){if(!o)return;o.traverse(m=>{if(m.isMesh&&m.material&&m.material.emissive&&m.material!==ghostMat){if(on){m.userData.em=m.material.emissive.getHex();m.material=m.material.clone();m.material.emissive.setHex(0x2c2c2c)}else if(m.userData.em!==undefined){m.material.emissive.setHex(m.userData.em)}}})}
+const clk=new THREE.Clock();
+function frame(){requestAnimationFrame(frame);const dt=Math.min(.05,clk.getDelta());
+ for(let i=anims.length-1;i>=0;i--){const a=anims[i];a.t+=dt;const k=Math.min(1,a.t/a.dur);a.fn(k);if(k>=1){anims.splice(i,1);a.done&&a.done()}}
+ updateGhosts();
+ if(started&&!doneJob){const sp=(keys.ShiftLeft||keys.ShiftRight?4:2.1)*(pl.crouch?.5:1)*dt,f=new THREE.Vector3(-Math.sin(pl.yaw),0,-Math.cos(pl.yaw)),r=new THREE.Vector3(Math.cos(pl.yaw),0,-Math.sin(pl.yaw));
+  if(keys.KeyW)pl.pos.addScaledVector(f,sp);if(keys.KeyS)pl.pos.addScaledVector(f,-sp);if(keys.KeyD)pl.pos.addScaledVector(r,sp);if(keys.KeyA)pl.pos.addScaledVector(r,-sp);collide(pl.pos)}
+ pl.h+=((pl.crouch?1.05:1.7)-pl.h)*Math.min(1,dt*8);
+ camera.position.set(pl.pos.x,pl.h,pl.pos.z);camera.rotation.set(pl.pitch,pl.yaw,0);
+ // aim
+ ray.setFromCamera(center,camera);let tgt=null,obj=null;
+ for(const h of ray.intersectObjects(pickables,true)){if(!visibleChain(h.object))continue;[tgt,obj]=targetOf(h.object);if(tgt)break}
+ const key=tgt?(tgt.kind+(tgt.id||'')):null;
+ if(obj!==hoverObj){highlight(hoverObj,false);hoverObj=obj;if(obj&&!(tgt.kind==='part'&&!P[tgt.id].installed&&P[tgt.id].nut))highlight(obj,true)}
+ let act=tgt&&started&&!doneJob?actionFor(tgt):null,html='';
+ if(act)html=act.ok?`<b>E</b>${act.label}`:`${act.label}<span class="why">${act.why||''}</span>`;
+ if(html!==lastPrompt){promptEl.innerHTML=html;lastPrompt=html}
+ if(key!==hoverKey){hoverKey=key;holdT=0}
+ if(workDown&&act&&act.ok&&!busy&&!latch){holdT+=dt;if(act.gun)gunOn();else gunOff();
+  if(holdT>=act.time){act.run();holdT=0;if(!act.gun)latch=true}}else{holdT=Math.max(0,holdT-dt*3);gunOff()}
+ ringEl.style.setProperty('--p',act&&act.ok?Math.min(1,holdT/act.time):0);
+ renderer.render(scene,camera)}
+frame();
+</script>
+</body>
+</html>
